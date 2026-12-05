@@ -1,0 +1,18 @@
+create table public.azm_conversations (id uuid primary key default gen_random_uuid(), user_id uuid not null references auth.users(id) on delete cascade, title text not null check(char_length(title) between 1 and 200), provider text not null check(provider in ('openai','claude')), created_at timestamptz not null default now(), unique(id,user_id));
+create table public.azm_messages (id uuid primary key default gen_random_uuid(), conversation_id uuid not null, user_id uuid not null, role text not null check(role in ('user','assistant')), content text not null check(char_length(content) between 1 and 32000), created_at timestamptz not null default now(), foreign key(conversation_id,user_id) references public.azm_conversations(id,user_id) on delete cascade);
+create table public.azm_subscriptions (user_id uuid primary key references auth.users(id) on delete cascade, stripe_customer_id text unique, status text not null default 'inactive', plan text not null default 'free');
+create index on public.azm_conversations(user_id,created_at);
+create index on public.azm_messages(user_id,conversation_id,created_at);
+alter table public.azm_conversations enable row level security;
+alter table public.azm_messages enable row level security;
+alter table public.azm_subscriptions enable row level security;
+revoke all on public.azm_conversations,public.azm_messages,public.azm_subscriptions from public,anon,authenticated;
+grant select,insert,update,delete on public.azm_conversations to authenticated;
+grant select,insert,delete on public.azm_messages to authenticated;
+grant select on public.azm_subscriptions to authenticated;
+grant select,insert,update,delete on public.azm_conversations,public.azm_messages,public.azm_subscriptions to service_role;
+create policy own_conversations on public.azm_conversations for all to authenticated using ((select auth.uid())=user_id) with check ((select auth.uid())=user_id);
+create policy read_messages on public.azm_messages for select to authenticated using ((select auth.uid())=user_id);
+create policy insert_user_messages on public.azm_messages for insert to authenticated with check ((select auth.uid())=user_id and role='user');
+create policy delete_messages on public.azm_messages for delete to authenticated using ((select auth.uid())=user_id);
+create policy read_subscription on public.azm_subscriptions for select to authenticated using ((select auth.uid())=user_id);
